@@ -1,0 +1,77 @@
+name: Apply mobile menu and Buy The Loop navigation
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update-navigation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Update only navigation and mobile styling
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from html import escape
+          amazon='https://www.amazon.com/dp/B0HV157KCL?th=1'
+          count=0
+          for file in sorted(Path('.').glob('*.html')):
+              original=file.read_text(encoding='utf-8')
+              match=re.search(r'(<nav\b[^>]*aria-label=["\']Main navigation["\'][^>]*>)(.*?)(</nav>)',original,re.S|re.I)
+              if not match:
+                  continue
+              inner=match.group(2)
+              if not re.search(r'>\s*Buy The Loop\s*</a>',inner,re.I):
+                  inner+='\n<a class="buy-nav" href="'+escape(amazon,quote=True)+'" target="_blank" rel="noopener noreferrer">Buy The Loop</a>\n'
+              newnav=match.group(1)+inner+match.group(3)
+              # CSS-only accessible disclosure: native details and summary, no JavaScript.
+              mobile='\n<details class="mobile-menu"><summary aria-label="Toggle navigation"><span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-word">Menu</span></summary><nav aria-label="Mobile navigation">'+inner+'</nav></details>'
+              # On repeat runs, replace the generated disclosure instead of duplicating it.
+              after=original[match.end():]
+              after=re.sub(r'^\s*<details class="mobile-menu">.*?</details>', '',after,count=1,flags=re.S)
+              result=original[:match.start()]+newnav+mobile+after
+              if result!=original:
+                  file.write_text(result,encoding='utf-8')
+                  count+=1
+          css=Path('style.css')
+          if not css.exists():
+              raise SystemExit('style.css missing: no styling changes made')
+          marker='/* Mobile navigation enhancement: Buy The Loop */'
+          block='''
+          /* Mobile navigation enhancement: Buy The Loop */
+          nav a.buy-nav{background:#17365d;color:#fff;border-radius:4px;margin-left:5px}
+          nav a.buy-nav:hover{background:#24557d;color:#fff}
+          .mobile-menu{display:none}
+          @media(max-width:720px){
+            header>nav[aria-label="Main navigation"]{display:none}
+            .mobile-menu{display:block;margin-top:15px}
+            .mobile-menu summary{display:flex;align-items:center;gap:10px;cursor:pointer;width:max-content;max-width:100%;padding:9px 12px;border:1px solid #dce2e5;border-radius:5px;color:#17365d;font:600 14px Arial,sans-serif;list-style:none}
+            .mobile-menu summary::-webkit-details-marker{display:none}
+            .mobile-menu summary:focus-visible{outline:3px solid #bd8e40;outline-offset:3px}
+            .hamburger-lines{display:flex;flex-direction:column;justify-content:space-between;width:21px;height:16px}
+            .hamburger-lines i{height:2px;background:#17365d;border-radius:2px;display:block;width:100%}
+            .mobile-menu nav{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin-top:10px;padding:8px;border:1px solid #dce2e5;border-radius:5px;background:#fff}
+            .mobile-menu nav a{display:block;padding:10px 12px}
+            .mobile-menu nav a.buy-nav{margin:6px 0 0;text-align:center}
+          }
+          @media(min-width:721px){.mobile-menu{display:none!important}}
+          '''
+          old=css.read_text(encoding='utf-8')
+          if marker not in old:
+              css.write_text(old+'\n'+block,encoding='utf-8')
+          print('Navigation updated on',count,'HTML files')
+          PY
+      - name: Check and commit changes
+        shell: bash
+        run: |
+          git diff --check
+          git status --short
+          git add -- '*.html' style.css
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Add collapsible mobile navigation and Buy The Loop link'
+            git push
+          fi
