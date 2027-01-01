@@ -8,40 +8,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: true
-      - name: Update only navigation and mobile styling
+      - name: Update navigation and mobile styling
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           from html import escape
-          amazon='https://www.amazon.com/dp/B0HV157KCL?th=1'
-          count=0
+          amazon = 'https://www.amazon.com/dp/B0HV157KCL?th=1'
+          count = 0
           for file in sorted(Path('.').glob('*.html')):
-              original=file.read_text(encoding='utf-8')
-              match=re.search(r'(<nav\b[^>]*aria-label=["\']Main navigation["\'][^>]*>)(.*?)(</nav>)',original,re.S|re.I)
+              original = file.read_text(encoding='utf-8')
+              match = re.search(r'(<nav\b[^>]*aria-label=["\']Main navigation["\'][^>]*>)(.*?)(</nav>)', original, re.S | re.I)
               if not match:
                   continue
-              inner=match.group(2)
-              if not re.search(r'>\s*Buy The Loop\s*</a>',inner,re.I):
-                  inner+='\n<a class="buy-nav" href="'+escape(amazon,quote=True)+'" target="_blank" rel="noopener noreferrer">Buy The Loop</a>\n'
-              newnav=match.group(1)+inner+match.group(3)
-              # CSS-only accessible disclosure: native details and summary, no JavaScript.
-              mobile='\n<details class="mobile-menu"><summary aria-label="Toggle navigation"><span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-word">Menu</span></summary><nav aria-label="Mobile navigation">'+inner+'</nav></details>'
-              # On repeat runs, replace the generated disclosure instead of duplicating it.
-              after=original[match.end():]
-              after=re.sub(r'^\s*<details class="mobile-menu">.*?</details>', '',after,count=1,flags=re.S)
-              result=original[:match.start()]+newnav+mobile+after
-              if result!=original:
-                  file.write_text(result,encoding='utf-8')
-                  count+=1
-          css=Path('style.css')
+              inner = match.group(2)
+              if not re.search(r'>\s*Buy The Loop\s*</a>', inner, re.I):
+                  inner += '\n<a class="buy-nav" href="' + escape(amazon, quote=True) + '" target="_blank" rel="noopener noreferrer">Buy The Loop</a>\n'
+              newnav = match.group(1) + inner + match.group(3)
+              mobile = '\n<details class="mobile-menu"><summary aria-label="Toggle navigation"><span class="hamburger-lines" aria-hidden="true"><i></i><i></i><i></i></span><span class="menu-word">Menu</span></summary><nav aria-label="Mobile navigation">' + inner + '</nav></details>'
+              after = original[match.end():]
+              after = re.sub(r'^\s*<details class="mobile-menu">.*?</details>', '', after, count=1, flags=re.S)
+              result = original[:match.start()] + newnav + mobile + after
+              if result != original:
+                  file.write_text(result, encoding='utf-8')
+                  count += 1
+          css = Path('style.css')
           if not css.exists():
-              raise SystemExit('style.css missing: no styling changes made')
-          marker='/* Mobile navigation enhancement: Buy The Loop */'
-          block='''
+              raise SystemExit('style.css missing')
+          marker = '/* Mobile navigation enhancement: Buy The Loop */'
+          block = '''
           /* Mobile navigation enhancement: Buy The Loop */
           nav a.buy-nav{background:#17365d;color:#fff;border-radius:4px;margin-left:5px}
           nav a.buy-nav:hover{background:#24557d;color:#fff}
@@ -60,10 +56,16 @@ jobs:
           }
           @media(min-width:721px){.mobile-menu{display:none!important}}
           '''
-          old=css.read_text(encoding='utf-8')
+          old = css.read_text(encoding='utf-8')
           if marker not in old:
-              css.write_text(old+'\n'+block,encoding='utf-8')
-          print('Navigation updated on',count,'HTML files')
+              css.write_text(old + '\n' + block, encoding='utf-8')
+          # Remove only trailing spaces/tabs introduced by the navigation update.
+          for file in Path('.').glob('*.html'):
+              text = file.read_text(encoding='utf-8')
+              cleaned = re.sub(r'[ \t]+(?=\r?$)', '', text, flags=re.M)
+              if cleaned != text:
+                  file.write_text(cleaned, encoding='utf-8')
+          print('Navigation processed on', count, 'HTML files')
           PY
       - name: Check and commit changes
         shell: bash
